@@ -1,0 +1,321 @@
+@tailwind base;
+@tailwind components;
+@tailwind utilities;
+
+/* ── Design tokens ─────────────────────────────────────────────────── */
+:root {
+  --canvas:    #C9DDD2;
+  --surface:   rgba(255,255,255,0.78);
+  --deep:      #0D1F19;
+  --emerald:   #059669;
+  --mint:      #34D399;
+  --gold:      #C9A96E;
+  --text-1:    #0D1F19;
+  --text-2:    #4A6B5E;
+  --border:    rgba(13,31,25,0.07);
+  --shadow:    0 1px 0 rgba(255,255,255,0.95) inset, 0 -12px 20px rgba(255,255,255,0.35) inset, 0 3px 8px rgba(13,44,26,0.07), 0 12px 28px rgba(13,44,26,0.11), 0 2px 0 rgba(13,44,26,0.05);
+  --shadow-lg: 0 1px 0 rgba(255,255,255,0.98) inset, 0 -14px 24px rgba(255,255,255,0.40) inset, 0 6px 14px rgba(13,44,26,0.12), 0 22px 52px rgba(5,150,105,0.22), 0 2px 0 rgba(13,44,26,0.06);
+}
+
+/* ── Canvas ────────────────────────────────────────────────────────── */
+* { box-sizing: border-box; margin: 0; padding: 0; }
+
+body {
+  font-family: -apple-system, BlinkMacSystemFont, 'Inter', 'Segoe UI', sans-serif;
+  background:
+    radial-gradient(ellipse 90% 55% at 0%   0%,   rgba(5,150,105,0.22) 0%, transparent 50%),
+    radial-gradient(ellipse 55% 45% at 100% 5%,   rgba(201,169,110,0.12) 0%, transparent 48%),
+    radial-gradient(ellipse 65% 50% at 105% 100%, rgba(5,150,105,0.16) 0%, transparent 52%),
+    radial-gradient(ellipse 50% 45% at 0%   95%,  rgba(13,44,26,0.10)  0%, transparent 50%),
+    radial-gradient(ellipse 40% 35% at 55%  50%,  rgba(201,169,110,0.05) 0%, transparent 60%),
+    var(--canvas);
+  background-attachment: fixed;
+  color: var(--text-1);
+  -webkit-font-smoothing: antialiased;
+  min-height: 100dvh;
+}
+
+/* grain texture — makes backdrop-filter visible */
+body::after {
+  content: '';
+  position: fixed;
+  inset: 0;
+  pointer-events: none;
+  z-index: 0;
+  opacity: 0.035;
+  background-image: url("data:image/svg+xml,%3Csvg viewBox='0 0 256 256' xmlns='http://www.w3.org/2000/svg'%3E%3Cfilter id='n'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='0.75' numOctaves='4' stitchTiles='stitch'/%3E%3C/filter%3E%3Crect width='100%25' height='100%25' filter='url(%23n)'/%3E%3C/svg%3E");
+  background-size: 200px 200px;
+}
+
+#root { min-height: 100dvh; position: relative; z-index: 1; }
+
+/* ── Glass card ────────────────────────────────────────────────────── */
+.card {
+  background: linear-gradient(160deg, rgba(255,255,255,0.88) 0%, rgba(255,255,255,0.76) 100%);
+  backdrop-filter: blur(24px) saturate(200%);
+  -webkit-backdrop-filter: blur(24px) saturate(200%);
+  border-radius: 20px;
+  box-shadow: var(--shadow);
+  border: 1px solid rgba(255,255,255,0.82);
+}
+.card-hover {
+  cursor: pointer;
+  transition: box-shadow 0.22s ease, transform 0.22s cubic-bezier(0.22,1,0.36,1), filter 0.22s ease;
+}
+.card-hover:hover {
+  box-shadow: var(--shadow-lg);
+  transform: translateY(-3px);
+}
+.card-hover:active {
+  transform: translateY(1px) scale(0.985);
+  filter: brightness(0.98);
+  transition: transform 0.1s ease, filter 0.1s ease;
+}
+
+/* ── Hero card (deep green glass) ─────────────────────────────────── */
+.card-hero {
+  background: linear-gradient(145deg, #0D3326 0%, #1A4A34 60%, #0D3326 100%);
+  border-radius: 24px;
+  border: 1px solid rgba(52,211,153,0.15);
+  box-shadow: 0 12px 40px rgba(5,150,105,0.25), 0 1px 0 rgba(255,255,255,0.06) inset;
+  position: relative;
+  overflow: hidden;
+}
+.card-hero::before {
+  content: '';
+  position: absolute;
+  top: -40%;
+  right: -20%;
+  width: 200px;
+  height: 200px;
+  border-radius: 50%;
+  background: radial-gradient(circle, rgba(52,211,153,0.12) 0%, transparent 70%);
+  pointer-events: none;
+}
+
+/* ── Gradient text ─────────────────────────────────────────────────── */
+.grad-green {
+  background: linear-gradient(130deg, #059669 0%, #34D399 100%);
+  -webkit-background-clip: text;
+  -webkit-text-fill-color: transparent;
+  background-clip: text;
+}
+.grad-gold {
+  background: linear-gradient(130deg, #C9A96E 0%, #F0D080 100%);
+  -webkit-background-clip: text;
+  -webkit-text-fill-color: transparent;
+  background-clip: text;
+}
+
+/* ── Entry animations ──────────────────────────────────────────────── */
+@keyframes fade-up {
+  from { opacity: 0; transform: translateY(12px); }
+  to   { opacity: 1; transform: translateY(0); }
+}
+.fade-up  { animation: fade-up 0.4s cubic-bezier(0.22,1,0.36,1) both; }
+.delay-1  { animation-delay: 0.06s; }
+.delay-2  { animation-delay: 0.12s; }
+.delay-3  { animation-delay: 0.18s; }
+.delay-4  { animation-delay: 0.24s; }
+
+/* ── Progress bar animation ────────────────────────────────────────── */
+@keyframes bar-grow {
+  from { width: 0 !important; }
+}
+.bar-grow { animation: bar-grow 1.2s cubic-bezier(0.22,1,0.36,1) 0.3s both; }
+
+/* ── Arc draw animation ────────────────────────────────────────────── */
+@keyframes arc-in {
+  from { stroke-dashoffset: var(--len,300); opacity:0; }
+  to   { stroke-dashoffset: 0; opacity:1; }
+}
+.arc-animate {
+  animation: arc-in 1.0s cubic-bezier(0.22,1,0.36,1) both;
+}
+
+/* ── Pulse dot ─────────────────────────────────────────────────────── */
+@keyframes live-pulse {
+  0%,100% { opacity:1; box-shadow:0 0 0 0 rgba(5,150,105,0.5); }
+  50%      { opacity:0.6; box-shadow:0 0 0 5px rgba(5,150,105,0); }
+}
+.live-dot {
+  display:inline-block; width:7px; height:7px; border-radius:50%;
+  background:#059669; animation:live-pulse 2.2s ease-in-out infinite;
+}
+
+/* ── Shimmer ───────────────────────────────────────────────────────── */
+@keyframes shimmer {
+  0%   { background-position:-400px 0; }
+  100% { background-position: 400px 0; }
+}
+.skeleton {
+  background:linear-gradient(90deg,rgba(13,31,25,0.04) 25%,rgba(13,31,25,0.08) 50%,rgba(13,31,25,0.04) 75%);
+  background-size:400px 100%;
+  animation:shimmer 1.5s ease-in-out infinite;
+  border-radius:12px;
+}
+
+/* ── Bottom nav active pill ────────────────────────────────────────── */
+.nav-pill {
+  position: absolute;
+  bottom: 6px;
+  width: 20px;
+  height: 3px;
+  border-radius: 99px;
+  background: var(--emerald);
+  transition: left 0.3s cubic-bezier(0.34,1.56,0.64,1);
+}
+
+/* ── Misc ──────────────────────────────────────────────────────────── */
+.blank-field {
+  border: 1.5px dashed #D1D5DB;
+  border-radius: 8px;
+  padding: 10px 14px;
+  color: #9CA3AF;
+  font-size: 13px;
+  background: rgba(255,255,255,0.5);
+}
+.coming-soon {
+  background: rgba(5,150,105,0.08);
+  border: 1px solid rgba(5,150,105,0.2);
+  border-radius: 8px;
+  padding: 10px 14px;
+  color: #059669;
+  font-size: 12px;
+  font-weight: 600;
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+}
+/* Hide scrollbars globally while keeping scroll functionality */
+* { scrollbar-width: none; -ms-overflow-style: none; }
+*::-webkit-scrollbar { display: none; }
+
+/* ── v2 Animations ─────────────────────────────────────────────────── */
+@keyframes pop-in {
+  from { opacity: 0; transform: scale(0.82) translateY(10px); }
+  to   { opacity: 1; transform: scale(1) translateY(0); }
+}
+.pop-in { animation: pop-in 0.55s cubic-bezier(0.34,1.56,0.64,1) both; }
+
+@keyframes slide-right {
+  from { opacity: 0; transform: translateX(-14px); }
+  to   { opacity: 1; transform: translateX(0); }
+}
+.slide-right { animation: slide-right 0.42s cubic-bezier(0.22,1,0.36,1) both; }
+
+@keyframes float-y {
+  0%, 100% { transform: translateY(0px) rotate(0deg); }
+  40%       { transform: translateY(-9px) rotate(1.2deg); }
+  70%       { transform: translateY(-4px) rotate(-0.6deg); }
+}
+.float-y { animation: float-y 7s ease-in-out infinite; }
+
+@keyframes ring-glow-pulse {
+  0%, 100% { filter: drop-shadow(0 0 5px rgba(52,211,153,0.22)); }
+  50%       { filter: drop-shadow(0 0 18px rgba(52,211,153,0.60)); }
+}
+.ring-glow { animation: ring-glow-pulse 2.8s ease-in-out infinite; }
+
+@keyframes score-pop {
+  from { opacity: 0; transform: scale(0.68) translateY(6px); }
+  to   { opacity: 1; transform: scale(1) translateY(0); }
+}
+.score-pop { animation: score-pop 0.65s cubic-bezier(0.34,1.56,0.64,1) 0.6s both; }
+
+@keyframes border-shimmer {
+  0%   { background-position: -200% center; }
+  100% { background-position:  200% center; }
+}
+
+/* ── Additional animation delays ───────────────────────────────────── */
+.delay-5 { animation-delay: 0.30s; }
+.delay-6 { animation-delay: 0.38s; }
+.delay-7 { animation-delay: 0.46s; }
+.delay-8 { animation-delay: 0.55s; }
+
+/* ── Emerald hero card (wellness) ──────────────────────────────────── */
+.card-emerald {
+  background: linear-gradient(148deg, #0A2D22 0%, #0E3D2A 55%, #082619 100%);
+  border-radius: 24px;
+  border: 1px solid rgba(52,211,153,0.20);
+  box-shadow:
+    0 20px 56px rgba(5,150,105,0.30),
+    0 6px 16px rgba(13,44,26,0.18),
+    0 1px 0 rgba(255,255,255,0.05) inset;
+  position: relative;
+  overflow: hidden;
+}
+/* Top orb — floats */
+.card-emerald::before {
+  content: '';
+  position: absolute;
+  top: -35%;
+  right: -10%;
+  width: 200px;
+  height: 200px;
+  border-radius: 50%;
+  background: radial-gradient(circle, rgba(52,211,153,0.16) 0%, transparent 68%);
+  pointer-events: none;
+  animation: float-y 8s ease-in-out infinite;
+}
+/* Bottom orb — floats reversed */
+.card-emerald::after {
+  content: '';
+  position: absolute;
+  bottom: -25%;
+  left: -12%;
+  width: 150px;
+  height: 150px;
+  border-radius: 50%;
+  background: radial-gradient(circle, rgba(201,169,110,0.09) 0%, transparent 65%);
+  pointer-events: none;
+  animation: float-y 10s ease-in-out infinite reverse;
+}
+
+/* ── Product card tactile press ────────────────────────────────────── */
+.product-tap {
+  transition: transform 0.16s cubic-bezier(0.22,1,0.36,1), filter 0.16s ease;
+}
+.product-tap:hover {
+  transform: translateY(-3px);
+  filter: drop-shadow(0 10px 18px rgba(13,44,26,0.14));
+}
+.product-tap:active {
+  transform: translateY(1px) scale(0.965);
+  filter: brightness(0.97);
+  transition: transform 0.08s ease, filter 0.08s ease;
+}
+
+/* ── Nav tab active background ─────────────────────────────────────── */
+.nav-tab-bg {
+  position: absolute;
+  top: 4px; bottom: 4px; left: 4px; right: 4px;
+  border-radius: 12px;
+  background: rgba(5,150,105,0.09);
+  transition: opacity 0.2s;
+}
+
+/* ── Primary gradient button ───────────────────────────────────────── */
+.btn-emerald {
+  background: linear-gradient(135deg, #059669 0%, #047857 100%);
+  color: #fff;
+  font-weight: 700;
+  font-size: 13px;
+  border-radius: 14px;
+  padding: 13px 20px;
+  border: none;
+  cursor: pointer;
+  box-shadow: 0 3px 0 #036048, 0 8px 22px rgba(5,150,105,0.38), 0 1px 0 rgba(255,255,255,0.20) inset;
+  transition: transform 0.12s ease, box-shadow 0.12s ease;
+  width: 100%;
+  letter-spacing: 0.01em;
+}
+.btn-emerald:hover {
+  transform: translateY(-1px);
+  box-shadow: 0 4px 0 #036048, 0 12px 28px rgba(5,150,105,0.44), 0 1px 0 rgba(255,255,255,0.24) inset;
+}
+.btn-emerald:active {
+  transform: translateY(3px);
+  box-shadow: 0 0 0 #036048, 0 3px 10px rgba(5,150,105,0.28);
+  transition: transform 0.08s ease, box-shadow 0.08s ease;
+}

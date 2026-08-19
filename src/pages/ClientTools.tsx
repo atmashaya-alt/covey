@@ -1,6 +1,24 @@
 import { useState, useMemo, useEffect, useRef } from 'react';
 import { supabase } from '../lib/supabase';
 import { useCurrentClient } from '../hooks/useCurrentClient';
+import {
+  pvFiniteAnnuity, calcLifeCover, calcRetirementGap, calcEstateCosts,
+} from '../lib/shared/calc-core.js';
+
+// Real (above-inflation) investment return assumption, sourced 2026-08-19
+// (actuarial review): FSCA published fund returns 10.79%/8.41% nominal
+// 1yr/5yr avg; JSE All Share ~8.4% real over 90yrs since 1925. 4.5% real
+// matches adviser-app's own already-reviewed-conservative default — used
+// here in place of the previous unsourced "10% growth / 6% inflation"
+// pairing (a nominal-rate roundtrip with no cited basis).
+const REAL_RETURN_RATE = 0.045;
+
+// Sustainable retirement drawdown rate. SA research (Maré 2016; Van Appel et
+// al. 2021, both SAAJ) supports a 4-5% sustainable band; 4% is the
+// conservative end. Real SA retirees draw an average of 6.66% (ASISA 2022) —
+// materially hotter than "safe". See partridg3-shared-calc/calc-core.js's
+// calcRetirementGap header for the full disclosure note.
+const DRAWDOWN_RATE = 0.04;
 
 // ── Tab types ─────────────────────────────────────────────────────────────────
 
@@ -1208,25 +1226,6 @@ function pvAnnuity(pmt: number, r: number, n: number) {
   return pmt * (1 - Math.pow(1 + r, -n)) / r;
 }
 
-// Master's Office tariff — mirrors the same table used on the public landing calculator.
-function estateMastersFee(e: number): number {
-  if (e <= 250000) return 600;
-  if (e <= 500000) return 1000;
-  if (e <= 750000) return 1500;
-  if (e <= 1000000) return 2000;
-  return Math.min(7000, 2000 + Math.ceil((e - 1000000) / 100000) * 600);
-}
-// Indicative conveyancing (transfer) fee by property value — mirrors the landing calculator.
-function estateConveyancingFee(p: number): number {
-  if (p <= 100000) return 4000;
-  if (p <= 250000) return 6000;
-  if (p <= 500000) return 9000;
-  if (p <= 1000000) return 14000;
-  if (p <= 2000000) return 22000;
-  if (p <= 5000000) return 35000;
-  return 55000;
-}
-
 function Slider({ label, value, min, max, step, onChange, display }: {
   label: string; value: number; min: number; max: number; step: number;
   onChange: (v: number) => void; display: string;
@@ -1281,18 +1280,26 @@ function LifeCoverCalc() {
   const [bond,     setBond]     = useState(1500000);
   const [existing, setExisting] = useState(500000);
 
-  const yearsToRetirement = Math.max(0, 65 - age);
-  const inflation = 0.06; const growth = 0.10;
-  const realRate = (1 + growth) / (1 + inflation) - 1;
-  const incomeNeeds = income * 12 * 0.75;
-  const capitalNeeds = realRate > 0 ? incomeNeeds / realRate : incomeNeeds * yearsToRetirement;
-  const total = capitalNeeds + bond;
-  const gap = Math.max(0, total - existing);
+  const yearsToRetirement = Math.max(1, 65 - age);
+  const r = calcLifeCover({
+    netAnnualIncome: income * 12,
+    incomeNeedPct: 75,
+    realReturnRate: REAL_RETURN_RATE,
+    yearsToRetirement,
+    outstandingBond: bond,
+    otherDebt: 0,
+    educationLumpSum: 0,
+    estateCosts: 0,
+    existingLiquidAssets: 0,
+    existingLifeCover: existing,
+    spouseAnnualIncome: 0,
+  });
+  const totalNeed = r.incomeReplacementCapital + bond;
 
   return (
     <div className="space-y-4">
-      <ResultBanner label="Estimated Life Cover Gap" value={fmtC(gap)}
-        sub={`Total need ${fmtC(total)} · existing ${fmtC(existing)}`} />
+      <ResultBanner label="Estimated Life Cover Gap" value={fmtC(r.total)}
+        sub={`Total need ${fmtC(totalNeed)} · existing ${fmtC(existing)}`} />
       <div className="card p-4 space-y-4">
         <Slider label="Monthly income" value={income} min={5000} max={200000} step={1000}
           onChange={setIncome} display={`R ${income.toLocaleString('en-ZA')}`} />
@@ -1304,11 +1311,11 @@ function LifeCoverCalc() {
           onChange={setExisting} display={fmtC(existing)} />
       </div>
       <div className="card p-4">
-        <CalcRow label="Income replacement capital" value={fmtC(capitalNeeds)} />
+        <CalcRow label="Income replacement capital" value={fmtC(r.incomeReplacementCapital)} />
         <CalcRow label="Bond settlement" value={fmtC(bond)} />
-        <CalcRow label="Total need" value={fmtC(total)} />
+        <CalcRow label="Total need" value={fmtC(totalNeed)} />
         <CalcRow label="Existing cover" value={fmtC(existing)} />
-        <CalcRow label="Gap" value={fmtC(gap)} />
+        <CalcRow label="Gap" value={fmtC(r.total)} />
       </div>
       <AdviserCTA />
     </div>
@@ -1355,11 +1362,14 @@ function CapitalDisabilityCalc() {
   const [age,      setAge]      = useState(35);
   const [existing, setExisting] = useState(0);
 
-  const yearsToRetirement = Math.max(0, 65 - age);
-  const inflation = 0.06; const growth = 0.10;
-  const realRate = (1 + growth) / (1 + inflation) - 1;
+  // Simplified subset of canonical calcCapitalDisability (finite annuity for
+  // income replacement + a flat adaptation %) — this UI doesn't collect
+  // outstanding debt or existing permanent IP, so it can't adopt canonical's
+  // full 3-component model without new fields. Deferred, like Stage 2's
+  // dread-disease/capital-disability treatment.
+  const yearsToRetirement = Math.max(1, 65 - age);
   const incomeNeeds = income * 12 * 0.75;
-  const capitalNeeds = realRate > 0 ? incomeNeeds / realRate : incomeNeeds * yearsToRetirement;
+  const capitalNeeds = pvFiniteAnnuity(incomeNeeds, REAL_RETURN_RATE, yearsToRetirement);
   const adaptation = capitalNeeds * 0.15;
   const total = capitalNeeds + adaptation;
   const gap = Math.max(0, total - existing);
@@ -1430,23 +1440,23 @@ function RetirementCalc() {
   const [saved,    setSaved]    = useState(150000);
   const [monthly,  setMonthly]  = useState(3000);
 
-  const years = Math.max(0, 65 - age);
-  const growthRate = 0.10;
-  const inflationRate = 0.06;
-  const realRate = (1 + growthRate) / (1 + inflationRate) - 1;
-
-  const retirementIncome = income * 0.75 * 12;
-  const targetNestEgg = realRate > 0 ? retirementIncome / realRate : retirementIncome * 20;
-
-  const fvExisting = saved * Math.pow(1 + growthRate, years);
-  const fvContributions = monthly * 12 * ((Math.pow(1 + growthRate, years) - 1) / growthRate);
-  const projected = fvExisting + fvContributions;
-  const gap = Math.max(0, targetNestEgg - projected);
+  const years = Math.max(1, 65 - age);
+  const r = calcRetirementGap({
+    currentSavings: saved,
+    monthlyContribution: monthly,
+    grossAnnual: income * 12,
+    yearsToRetirement: years,
+    retirementAge: 65,
+    realReturnRate: REAL_RETURN_RATE,
+    drawdownRate: DRAWDOWN_RATE,
+    replacementRatio: 75,
+    marginalTaxRate: 0,
+  });
 
   return (
     <div className="space-y-4">
-      <ResultBanner label="Estimated Retirement Savings Gap" value={fmtC(gap)}
-        sub={`Target ${fmtC(targetNestEgg)} · projected ${fmtC(projected)}`} />
+      <ResultBanner label="Estimated Retirement Savings Gap" value={fmtC(r.gap)}
+        sub={`Target ${fmtC(r.targetCapital)} · projected ${fmtC(r.projectedPortfolio)}`} />
       <div className="card p-4 space-y-4">
         <Slider label="Monthly income" value={income} min={5000} max={200000} step={1000}
           onChange={setIncome} display={`R ${income.toLocaleString('en-ZA')}`} />
@@ -1458,9 +1468,9 @@ function RetirementCalc() {
           onChange={setMonthly} display={fmtC(monthly)} />
       </div>
       <div className="card p-4">
-        <CalcRow label="Target nest egg" value={fmtC(targetNestEgg)} />
-        <CalcRow label="Projected savings" value={fmtC(projected)} />
-        <CalcRow label="Gap at retirement" value={fmtC(gap)} />
+        <CalcRow label="Target nest egg" value={fmtC(r.targetCapital)} />
+        <CalcRow label="Projected savings" value={fmtC(r.projectedPortfolio)} />
+        <CalcRow label="Gap at retirement" value={fmtC(r.gap)} />
       </div>
       <AdviserCTA />
     </div>
@@ -1510,22 +1520,20 @@ function EstateLiquidityCalc() {
   const [hasProperty,   setHasProperty]   = useState(false);
   const [propertyValue, setPropertyValue] = useState(2000000);
 
-  const netEstate    = Math.max(0, estateValue - liabilities);
-  const abatement    = hasSpouse ? 7000000 : 3500000;
-  const dutiable     = Math.max(0, netEstate - abatement);
-  const at20         = Math.min(dutiable, 30000000);
-  const estateDuty   = at20 * 0.20 + Math.max(0, dutiable - at20) * 0.25;
-  const executorFees = estateValue * 0.035 * 1.15; // 3.5% + VAT, on gross estate value
-  const mastersFee   = estateMastersFee(estateValue);
-  const advertising  = 1500;
-  const conveyancing = hasProperty ? estateConveyancingFee(propertyValue) : 0;
-  const totalCosts   = estateDuty + executorFees + mastersFee + advertising + conveyancing;
-  const gap          = Math.max(0, totalCosts - liquidAssets);
+  const netEstate = Math.max(0, estateValue - liabilities);
+  const c = calcEstateCosts({
+    grossEstate: estateValue,
+    debts: liabilities,
+    hasSpouse,
+    hasProperty,
+    propertyValue,
+  });
+  const gap = Math.max(0, c.total - liquidAssets);
 
   return (
     <div className="space-y-4">
       <ResultBanner label="Estate Liquidity Shortfall" value={fmtC(gap)}
-        sub={`Total estate costs ${fmtC(totalCosts)} · liquid assets ${fmtC(liquidAssets)}`} />
+        sub={`Total estate costs ${fmtC(c.total)} · liquid assets ${fmtC(liquidAssets)}`} />
       <div className="card p-4 space-y-4">
         <Slider label="Gross estate value" value={estateValue} min={500000} max={50000000} step={100000}
           onChange={setEstateValue} display={fmtC(estateValue)} />
@@ -1561,12 +1569,12 @@ function EstateLiquidityCalc() {
         <CalcRow label="Gross estate" value={fmtC(estateValue)} />
         <CalcRow label="Liabilities" value={`−${fmtC(liabilities)}`} />
         <CalcRow label="Net estate" value={fmtC(netEstate)} />
-        <CalcRow label={`Estate duty (20%/25%, ${fmtC(abatement)} abatement)`} value={fmtC(estateDuty)} />
-        <CalcRow label="Executor fees (3.5% + VAT)" value={fmtC(executorFees)} />
-        <CalcRow label="Master's fees" value={fmtC(mastersFee)} />
-        <CalcRow label="Advertising costs" value={fmtC(advertising)} />
-        {hasProperty && <CalcRow label="Conveyancing fees" value={fmtC(conveyancing)} />}
-        <CalcRow label="Total estate costs" value={fmtC(totalCosts)} />
+        <CalcRow label={`Estate duty (20%/25%, ${fmtC(c.abatement)} abatement)`} value={fmtC(c.duty)} />
+        <CalcRow label="Executor fees (3.5% + VAT)" value={fmtC(c.execFee)} />
+        <CalcRow label="Master's fees" value={fmtC(c.masters)} />
+        <CalcRow label="Advertising costs" value={fmtC(c.advert)} />
+        {hasProperty && <CalcRow label="Conveyancing fees" value={fmtC(c.conv)} />}
+        <CalcRow label="Total estate costs" value={fmtC(c.total)} />
         <CalcRow label="Liquid assets available" value={fmtC(liquidAssets)} />
         <CalcRow label="Shortfall" value={fmtC(gap)} />
       </div>

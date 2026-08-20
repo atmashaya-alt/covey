@@ -18,6 +18,7 @@ const Shield                        = lazy(() => import('./pages/Shield'));
 const Consent                        = lazy(() => import('./pages/Consent'));
 const SignatureRequests                = lazy(() => import('./pages/SignatureRequests'));
 const WillsReferral                     = lazy(() => import('./pages/WillsReferral'));
+const TaxReferral                       = lazy(() => import('./pages/TaxReferral'));
 const Life                               = lazy(() => import('./pages/Life'));
 const ShortTerm                           = lazy(() => import('./pages/ShortTerm'));
 const GroupBenefits                        = lazy(() => import('./pages/GroupBenefits'));
@@ -96,6 +97,7 @@ export default function App() {
               <Route path="/consent" element={<Consent />} />
               <Route path="/sign" element={<SignatureRequests />} />
               <Route path="/wills" element={<WillsReferral />} />
+              <Route path="/tax" element={<TaxReferral />} />
               <Route path="/life" element={<Life />} />
               <Route path="/short-term" element={<ShortTerm />} />
               <Route path="/group-benefits" element={<GroupBenefits />} />

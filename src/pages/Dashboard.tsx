@@ -56,6 +56,7 @@ const PILLARS = [
   { label:'Health',         icon:'❤️',  color:'#DC2626', types:['HEALTH','MEDICAL_AID','GAP_COVER'],            route:'/health' },
   { label:'Investment',     icon:'📈', color:'#D97706', types:['RA','ENDOWMENT','LIVING_ANNUITY','INVESTMENT'], route:'/investment' },
   { label:'Savings',        icon:'💰', color:'#0891B2', types:['TFSA','SAVINGS'],                               route:'/savings' },
+  { label:'Tax',            icon:'🧾', color:'#B45309', types:['TAX'],                                          route:'/tax' },
 ];
 
 function catScoreD(has: number, need: number | null): number | null {

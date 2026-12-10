@@ -75,7 +75,7 @@ const PRODUCTS = [
   },
 ];
 
-const WA = `https://wa.me/${import.meta.env.VITE_WA_NUMBER || '27000000000'}?text=${encodeURIComponent('Hi, I\'d like to discuss my health cover.')}`;
+const WA = `https://wa.me/${import.meta.env.VITE_WA_NUMBER || '27718810266'}?text=${encodeURIComponent('Hi, I\'d like to discuss my health cover.')}`;
 
 export default function Health() {
   const navigate = useNavigate();

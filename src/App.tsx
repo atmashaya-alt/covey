@@ -3,6 +3,7 @@ import { BrowserRouter, Routes, Route, Navigate } from 'react-router-dom';
 import { supabase } from './lib/supabase';
 import type { Session } from '@supabase/supabase-js';
 import Login from './pages/Login';
+import Activate from './pages/Activate';
 import Layout from './components/Layout';
 
 const Dashboard           = lazy(() => import('./pages/Dashboard'));
@@ -26,12 +27,17 @@ const Health                                = lazy(() => import('./pages/Health'
 const Investment                             = lazy(() => import('./pages/Investment'));
 const Savings                                 = lazy(() => import('./pages/Savings'));
 const Wellness                                 = lazy(() => import('./pages/Wellness'));
+const Priorities                               = lazy(() => import('./pages/Priorities'));
+const RoaAck                                   = lazy(() => import('./pages/RoaAck'));
 const Book                                      = lazy(() => import('./pages/Book'));
 const ClientTools                                = lazy(() => import('./pages/ClientTools'));
 const Acknowledgement                             = lazy(() => import('./pages/Acknowledgement'));
 const CompetingQuote                               = lazy(() => import('./pages/CompetingQuote'));
 const Disclosures                                   = lazy(() => import('./pages/Disclosures'));
 const Rating                                         = lazy(() => import('./pages/Rating'));
+const BrokerChange                                    = lazy(() => import('./pages/BrokerChange'));
+const AdviserProfile                                   = lazy(() => import('./pages/AdviserProfile'));
+const Rewards                                           = lazy(() => import('./pages/Rewards'));
 
 function RouteFallback() {
   return (
@@ -79,6 +85,7 @@ export default function App() {
           {!session ? (
             <>
               <Route path="/login" element={<Login />} />
+              <Route path="/activate" element={<Activate />} />
               <Route path="*" element={<Navigate to="/login" replace />} />
             </>
           ) : (
@@ -105,12 +112,17 @@ export default function App() {
               <Route path="/investment" element={<Investment />} />
               <Route path="/savings" element={<Savings />} />
               <Route path="/wellness" element={<Wellness />} />
+              <Route path="/priorities" element={<Priorities />} />
+              <Route path="/roa" element={<RoaAck />} />
               <Route path="/book" element={<Book />} />
               <Route path="/tools" element={<ClientTools />} />
               <Route path="/acknowledgement/:fnaId" element={<Acknowledgement />} />
               <Route path="/disclosures" element={<Disclosures />} />
               <Route path="/quote-review" element={<CompetingQuote />} />
               <Route path="/rate" element={<Rating />} />
+              <Route path="/broker-change" element={<BrokerChange />} />
+              <Route path="/adviser" element={<AdviserProfile />} />
+              <Route path="/rewards" element={<Rewards />} />
               <Route path="*" element={<Navigate to="/dashboard" replace />} />
             </Route>
           )}

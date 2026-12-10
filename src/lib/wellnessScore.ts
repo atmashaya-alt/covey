@@ -1,6 +1,32 @@
 // Shared financial wellness scoring logic.
 // Used by Wellness.tsx (display + persistence) and Profile.tsx (re-score after cover update).
 
+// The fna_records columns buildPillars() needs. Shared so Wellness.tsx and
+// Priorities.tsx select exactly the same shape.
+export const FNA_SCORING_SELECT = `
+  id,
+  lc_existing_cover, employer_group_life,
+  lc_system_recommendation, lc_adviser_recommendation, lc_adviser_motivation,
+  dd_existing_cover, dd_system_recommendation, dd_adviser_recommendation, dd_adviser_motivation,
+  cd_existing_cover, cd_system_recommendation, cd_adviser_recommendation, cd_adviser_motivation,
+  tip_existing_monthly_benefit, tip_system_recommendation, tip_adviser_recommendation, tip_adviser_motivation,
+  pip_existing_monthly_benefit, pip_system_recommendation, pip_adviser_recommendation, pip_adviser_motivation,
+  ret_fv_savings, ret_fv_contributions, ret_target_capital, ret_drawdown_rate,
+  ret_monthly_contribution, ret_current_age, ret_retirement_age, ret_adviser_notes,
+  ef_existing_liquid_savings, ef_system_recommendation, ef_adviser_recommendation, ef_adviser_motivation,
+  ef_monthly_essential_expenses,
+  est_liquid_assets, est_life_cover_in_estate, est_total_settlement, est_adviser_notes,
+  will_exists, will_last_updated,
+  gap_analysis_sent_at, client_name, adviser_executive_summary,
+  gross_monthly_income, health_total_monthly,
+  inv_tfsa_lifetime_used, lc_education_lump_sum,
+  employer_group_ip_monthly, employer_group_disability_monthly, employer_group_funeral,
+  fna_funeral_members(existing_cover, recommended_cover),
+  sti_vehicles_insured, sti_buildings_insured, sti_contents_insured, sti_portables_insured,
+  sti_total_monthly, sti_uninsured_flag, sti_underinsured_flag,
+  health_has_gap_cover, health_has_health_insurance, health_gap_flag, health_uninsured_flag
+`;
+
 // ─── Age from SA ID ────────────────────────────────────────────────────────────
 
 export function ageFromSaId(saId: string): number | null {
@@ -121,6 +147,7 @@ export interface FnaForScoring {
   fna_funeral_members: { existing_cover: number; recommended_cover: number }[];
   employer_group_ip_monthly: number | null;
   employer_group_disability_monthly: number | null;
+  employer_group_funeral: number | null;
   // Short-term insurance
   sti_vehicles_insured: boolean;
   sti_buildings_insured: boolean;
@@ -187,9 +214,10 @@ export function buildPillars(fna: FnaForScoring, band: AgeBand): Pillar[] {
 
   const grpIp = fna.employer_group_ip_monthly ?? 0;
   const grpCd = fna.employer_group_disability_monthly ?? 0;
-  // No group funeral benefit column exists on fna_records — group funeral
-  // credit isn't currently captured anywhere, so this stays 0.
-  const grpFn = 0;
+  // Group / employer funeral benefit (fna_records.employer_group_funeral) —
+  // captured on the adviser FNA (Step 0 group benefits) and via the offline
+  // client intake workbook. Credited to the funeral pillar's "has" total.
+  const grpFn = fna.employer_group_funeral ?? 0;
 
   const lc_has  = (fna.lc_existing_cover || 0) + (fna.employer_group_life || 0);
   const ip_has  = (fna.tip_existing_monthly_benefit || 0) + (fna.pip_existing_monthly_benefit || 0) + grpIp;

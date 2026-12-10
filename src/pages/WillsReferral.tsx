@@ -271,7 +271,7 @@ function EstateCalcTab({ saId }: { saId: string | null }) {
               </div>
             )}
             <a
-              href="https://wa.me/27000000000?text=Hi%2C%20I%27ve%20run%20the%20estate%20costs%20calculator%20and%20would%20like%20to%20discuss%20estate%20planning."
+              href="https://wa.me/27718810266?text=Hi%2C%20I%27ve%20run%20the%20estate%20costs%20calculator%20and%20would%20like%20to%20discuss%20estate%20planning."
               target="_blank" rel="noreferrer"
               className="block w-full py-3 rounded-xl text-sm font-semibold text-center"
               style={{ background: 'rgba(5,150,105,0.1)', color: '#059669', border: '1.5px solid rgba(5,150,105,0.25)' }}

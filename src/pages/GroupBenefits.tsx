@@ -2,8 +2,9 @@ import { useEffect, useState } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { useEngagementTracker } from '../hooks/useEngagementTracker';
 import { useCurrentClient } from '../hooks/useCurrentClient';
+import ReferEmployer from '../components/ReferEmployer';
 
-const WA = `https://wa.me/${import.meta.env.VITE_WA_NUMBER || '27000000000'}?text=${encodeURIComponent('Hi, I\'d like to review my corporate group benefits.')}`;
+const WA = `https://wa.me/${import.meta.env.VITE_WA_NUMBER || '27718810266'}?text=${encodeURIComponent('Hi, I\'d like to review my corporate group benefits.')}`;
 
 const BENEFITS = [
   {
@@ -233,6 +234,9 @@ export default function GroupBenefits() {
           );
         })}
       </div>
+
+      {/* Refer my employer */}
+      <ReferEmployer />
 
       {/* Bottom CTA */}
       <div className="mt-6 p-4 rounded-2xl" style={{ background: 'rgba(124,58,237,0.05)', border: '1.5px solid rgba(124,58,237,0.18)' }}>

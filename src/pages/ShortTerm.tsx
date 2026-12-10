@@ -27,7 +27,7 @@ const CATEGORIES = [
 
 const CAT_META = Object.fromEntries(CATEGORIES.map(c => [c.id, c]));
 
-const WA = `https://wa.me/${import.meta.env.VITE_WA_NUMBER || '27000000000'}?text=${encodeURIComponent('Hi, I\'d like to review my short-term insurance cover.')}`;
+const WA = `https://wa.me/${import.meta.env.VITE_WA_NUMBER || '27718810266'}?text=${encodeURIComponent('Hi, I\'d like to review my short-term insurance cover.')}`;
 
 function fmt(n: number) {
   return 'R ' + n.toLocaleString('en-ZA', { minimumFractionDigits: 0, maximumFractionDigits: 0 });

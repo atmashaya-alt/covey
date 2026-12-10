@@ -4,9 +4,9 @@ import { supabase } from '../lib/supabase';
 import { useCurrentClient } from '../hooks/useCurrentClient';
 import StarterAssessment from '../components/StarterAssessment';
 
-const CENTRAL_WA = import.meta.env.VITE_WA_NUMBER || '27000000000';
+const CENTRAL_WA = import.meta.env.VITE_WA_NUMBER || '27718810266';
 
-type Client          = { full_name?:string; insurer?:string; adviser_name?:string; status?:string; self_assessment_score?: number|null; self_assessment_answers?: Record<string,boolean>|null; };
+type Client          = { full_name?:string; insurer?:string; adviser_name?:string; adviser_id?:string; status?:string; self_assessment_score?: number|null; self_assessment_answers?: Record<string,boolean>|null; };
 type AdviserProfile  = { display_name?:string; avatar_url?:string; fsp_number?:string; fsca_rep_number?:string; };
 type CaseStatus = { current_stage?:string; policy_number?:string; };
 type Policy     = { policy_type?:string; insurer?:string; status?:string; };
@@ -124,7 +124,7 @@ export default function Dashboard() {
       if (!user) return;
       const saId:string = saIdHook??'';
       const [cRes,sRes,pRes] = await Promise.all([
-        supabase.from('clients').select('full_name,insurer,adviser_name,status,wellness_score').eq('sa_id_number',saId).single(),
+        supabase.from('clients').select('full_name,insurer,adviser_name,adviser_id,status,wellness_score').eq('sa_id_number',saId).single(),
         supabase.from('client_case_status').select('current_stage,policy_number').eq('sa_id_number',saId).maybeSingle(),
         supabase.from('policies').select('policy_type,insurer,status').eq('client_sa_id',saId),
       ]);
@@ -164,12 +164,18 @@ export default function Dashboard() {
         })();
 
         const adviserProfileTask = (async () => {
-          // Fetch adviser profile photo (match by display_name = adviser_name)
-          if (!cRes.data?.adviser_name) return;
+          // Matched by adviser_id (a real FK) rather than a display_name text
+          // match — the old name-based lookup risked showing the wrong
+          // adviser's FSP/FSCA number on a name collision, and only worked at
+          // all because adviser_profiles used to be readable by any
+          // authenticated user. RLS now scopes the full row (including
+          // fsp_number/fsca_rep_number) to this client's own assigned
+          // adviser, so the id-based join is both more correct and required.
+          if (!cRes.data?.adviser_id) return;
           const { data: ap } = await supabase
             .from('adviser_profiles')
             .select('display_name,avatar_url,fsp_number,fsca_rep_number')
-            .eq('display_name', cRes.data.adviser_name)
+            .eq('user_id', cRes.data.adviser_id)
             .maybeSingle();
           if (ap) setAdviserProfile(ap as AdviserProfile);
         })();
@@ -256,6 +262,16 @@ export default function Dashboard() {
   const stage    = cs?.current_stage||'PROFILE_CREATED';
   const stageIdx = STAGE_ORDER.indexOf(stage);
   const progress = stageIdx>=0?Math.round(((stageIdx+1)/STAGE_ORDER.length)*100):5;
+
+  // Once a policy is active there's nothing left to track week-to-week, so
+  // the big hero progress card demotes to a small tile in the action grid
+  // (alongside Claims/Complaints/Broker Change) instead of sitting there
+  // indefinitely with a static "you're covered" message. The tile never
+  // disappears — the journey history stays reachable via /status — it's the
+  // prominence that changes, not the availability. Reappears as the hero
+  // card the moment current_stage moves off POLICY_ACTIVE again (a new
+  // application or a servicing top-up), since that's just this same check.
+  const showJourneyHero = stage !== 'POLICY_ACTIVE';
   const firstName= client?.full_name?.split(' ')[0]||'there';
   const hour = new Date().getHours();
   const greeting = hour < 12 ? 'Good morning' : hour < 17 ? 'Good afternoon' : 'Good evening';
@@ -376,7 +392,8 @@ export default function Dashboard() {
         </div>
       )}
 
-      {/* ── Journey hero card ─────────────────────────────────── */}
+      {/* ── Journey hero card (pre-activation only) ───────────── */}
+      {showJourneyHero && (
       <div className="card-hero p-5 fade-up delay-1">
         <div className="flex items-start justify-between mb-4">
           <div>
@@ -417,6 +434,7 @@ export default function Dashboard() {
           </div>
         )}
       </div>
+      )}
 
       {/* ── Pre-appointment prep checklist ───────────────────── */}
       {(stage === 'PROFILE_CREATED' || stage === 'INFO_GATHERING') && (
@@ -688,9 +706,12 @@ export default function Dashboard() {
 
       {/* ── Adviser Credential ────────────────────────────────── */}
       {(adviserProfile || client?.adviser_name) && (
-        <div className="card p-4 fade-up delay-3">
-          <div className="text-[10px] font-bold uppercase tracking-widest mb-3" style={{ color: 'var(--text-2)' }}>
-            Your Adviser
+        <div className="card p-4 fade-up delay-3 cursor-pointer" onClick={() => navigate('/adviser')}>
+          <div className="flex items-center justify-between mb-3">
+            <div className="text-[10px] font-bold uppercase tracking-widest" style={{ color: 'var(--text-2)' }}>
+              Your Adviser
+            </div>
+            <div className="text-[10px] font-semibold" style={{ color: '#059669' }}>Full profile →</div>
           </div>
           <div className="flex items-center gap-3">
             {adviserProfile?.avatar_url ? (
@@ -727,6 +748,7 @@ export default function Dashboard() {
               </div>
             </div>
             <a href={`https://wa.me/${CENTRAL_WA}`} target="_blank" rel="noopener noreferrer"
+              onClick={e => e.stopPropagation()}
               className="w-9 h-9 rounded-full flex items-center justify-center text-white flex-shrink-0 text-sm"
               style={{background:'#25D366', boxShadow:'0 2px 8px rgba(37,211,102,0.35)'}}>
               💬
@@ -738,8 +760,13 @@ export default function Dashboard() {
       {/* ── Claims + Complaints ───────────────────────────────── */}
       <div className="grid grid-cols-2 gap-3 fade-up delay-3">
         {[
-          {path:'/claims',     color:'#059669', icon:'📋', title:'Make a Claim',  sub:'Submit and track'},
-          {path:'/complaints', color:'#D97706', icon:'⚖️', title:'Complaints',    sub:'Ombudsman & dispute'},
+          ...(showJourneyHero ? [] : [
+            {path:'/status', color:'#34D399', icon:'🧭', title:'My Journey', sub:STAGE_LABELS[stage]||'View status'},
+          ]),
+          {path:'/claims',        color:'#059669', icon:'📋', title:'Make a Claim',   sub:'Submit and track'},
+          {path:'/complaints',    color:'#D97706', icon:'⚖️', title:'Complaints',     sub:'Ombudsman & dispute'},
+          {path:'/broker-change', color:'#3B82F6', icon:'🔀', title:'Broker Change',  sub:'Request a new adviser'},
+          {path:'/rewards',       color:'#C9A96E', icon:'🤝', title:'Local Perks',    sub:'Discounts from local businesses'},
         ].map(({path,color,icon,title,sub})=>(
           <button
             key={path}

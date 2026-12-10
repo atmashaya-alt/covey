@@ -166,7 +166,7 @@ export default function CompetingQuote() {
             Your adviser needs to start your Financial Needs Analysis first.
             Please contact them to enable this feature.
           </p>
-          <a href={`https://wa.me/${import.meta.env.VITE_WA_NUMBER ?? '27000000000'}`}
+          <a href={`https://wa.me/${import.meta.env.VITE_WA_NUMBER ?? '27718810266'}`}
             className="text-xs font-semibold" style={{ color: '#059669' }}>
             Message your adviser on WhatsApp →
           </a>

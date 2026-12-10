@@ -252,7 +252,7 @@ export default function Wellness() {
           gap_analysis_sent_at, client_name, adviser_executive_summary,
           gross_monthly_income, health_total_monthly,
           inv_tfsa_lifetime_used, lc_education_lump_sum,
-          employer_group_ip_monthly, employer_group_disability_monthly,
+          employer_group_ip_monthly, employer_group_disability_monthly, employer_group_funeral,
           fna_funeral_members(existing_cover, recommended_cover),
           sti_vehicles_insured, sti_buildings_insured, sti_contents_insured, sti_portables_insured,
           sti_total_monthly, sti_uninsured_flag, sti_underinsured_flag,
@@ -377,6 +377,7 @@ export default function Wellness() {
 
   const hasAnyGroupBenefit = !!(
     fna.employer_group_life || fna.employer_group_ip_monthly || fna.employer_group_disability_monthly
+    || fna.employer_group_funeral
   );
 
   return (
@@ -998,6 +999,19 @@ export default function Wellness() {
             at your next appointment. This is a picture of your financial position, not advice.
           </div>
         </div>
+      )}
+
+      {gaps.length > 0 && (
+        <a href="/priorities"
+          className="card p-4 flex items-center justify-between gap-3 fade-up delay-4 no-underline">
+          <div className="min-w-0">
+            <div className="text-[13px] font-bold" style={{ color: 'var(--deep)' }}>Which of these matter most?</div>
+            <div className="text-[11px] mt-0.5" style={{ color: 'var(--text-2)' }}>
+              Rank your gaps before your adviser requests quotes.
+            </div>
+          </div>
+          <span className="text-[12px] font-semibold flex-shrink-0" style={{ color: 'var(--accent, #059669)' }}>Set priorities →</span>
+        </a>
       )}
 
       {gaps.length === 0 && active.length > 0 && (

@@ -12,7 +12,7 @@ type ClientRow = {
   full_name?: string; sa_id_number?: string; phone_number?: string; email?: string;
   status?: string; insurer?: string; product?: string; monthly_premium?: number;
   next_review_date?: string; adviser_name?: string; lead_source?: string;
-  reengagement_opt_out?: boolean;
+  reengagement_opt_out?: boolean; postal_code?: string;
 };
 
 type FnaRow = {
@@ -43,6 +43,7 @@ type FnaRow = {
   employer_group_life?: number;
   employer_group_ip_monthly?: number | null;
   employer_group_disability_monthly?: number | null;
+  employer_group_funeral?: number | null;
   // Recommendations (for score calculation)
   lc_system_recommendation?: number | null;
   lc_adviser_recommendation?: number | null;
@@ -131,6 +132,9 @@ export default function Profile() {
   const [coverEditing, setCoverEditing] = useState(false);
   const [coverSaving,  setCoverSaving]  = useState(false);
   const [notifSaving,  setNotifSaving]  = useState(false);
+  const [postalCode,       setPostalCode]       = useState('');
+  const [postalCodeSaving, setPostalCodeSaving] = useState(false);
+  const [postalCodeSaved,  setPostalCodeSaved]  = useState(false);
 
   const [form, setForm] = useState<EditableFields>({
     gross_monthly_income: 0, number_of_dependants: 0,
@@ -164,7 +168,7 @@ export default function Profile() {
             lc_existing_cover,dd_existing_cover,cd_existing_cover,
             tip_existing_monthly_benefit,pip_existing_monthly_benefit,
             ef_existing_liquid_savings,will_exists,will_last_updated,
-            employer_group_life,employer_group_ip_monthly,employer_group_disability_monthly,
+            employer_group_life,employer_group_ip_monthly,employer_group_disability_monthly,employer_group_funeral,
             lc_system_recommendation,lc_adviser_recommendation,
             dd_system_recommendation,dd_adviser_recommendation,
             cd_system_recommendation,cd_adviser_recommendation,
@@ -180,12 +184,18 @@ export default function Profile() {
           .order('created_at', { ascending: false })
           .limit(1)
           .single(),
-        supabase.from('banking_details').select('*').eq('sa_id_number', saId).order('created_at', { ascending: false }).limit(1).single(),
+        // Only what a masked debit-order confirmation line needs — never the
+        // branch code or the full account number in the portal. account_holder
+        // is fetched but only shown as initial + surname.
+        supabase.from('banking_details')
+          .select('account_holder, bank_name, account_type, account_number, debit_date, verified')
+          .eq('sa_id_number', saId).order('created_at', { ascending: false }).limit(1).single(),
       ]);
 
       if (cRes.data) {
         setClient(cRes.data as ClientRow);
         setAvatarUrl((cRes.data as ClientRow & { avatar_url?: string }).avatar_url ?? null);
+        setPostalCode((cRes.data as ClientRow).postal_code ?? '');
       }
       if (fRes.data) {
         const row = fRes.data as FnaRow;
@@ -346,6 +356,7 @@ export default function Profile() {
         fna_funeral_members:          fna.fna_funeral_members ?? [],
         employer_group_ip_monthly:            fna.employer_group_ip_monthly ?? null,
         employer_group_disability_monthly:    fna.employer_group_disability_monthly ?? null,
+        employer_group_funeral:               fna.employer_group_funeral ?? 0,
         // STI (not captured on Profile page — use safe defaults for scoring)
         sti_vehicles_insured:  false,
         sti_buildings_insured: false,
@@ -396,6 +407,21 @@ export default function Profile() {
     await supabase.from('clients').update({ reengagement_opt_out: next }).eq('sa_id_number', saId);
     setClient(c => c ? { ...c, reengagement_opt_out: next } : c);
     setNotifSaving(false);
+  }
+
+  // Coarse-only geolocation (postal code, not GPS) — used to show nearby
+  // Rewards partner discounts and, in aggregate only, to help pitch new
+  // local businesses ("N clients already in this area"). Never shared
+  // with partners individually.
+  async function savePostalCode() {
+    const saId = client?.sa_id_number;
+    if (!saId) return;
+    setPostalCodeSaving(true);
+    await supabase.from('clients').update({ postal_code: postalCode.trim() || null }).eq('sa_id_number', saId);
+    setClient(c => c ? { ...c, postal_code: postalCode.trim() } : c);
+    setPostalCodeSaving(false);
+    setPostalCodeSaved(true);
+    setTimeout(() => setPostalCodeSaved(false), 3000);
   }
 
   if (loading) return (
@@ -693,20 +719,25 @@ export default function Profile() {
           : undefined} />
       </Section>
 
-      <Section title="Banking & Debit Details" comingSoon={!banking}>
+      {/* Debit order — masked confirmation only. Full banking details are never
+          shown or captured in the client portal; they live with your adviser. */}
+      <Section title="Debit Order" comingSoon={!banking}>
         {banking ? (
           <>
-            <Row label="Account Holder"  value={banking.account_holder} />
-            <Row label="Bank"            value={banking.bank_name} />
-            <Row label="Account Type"    value={banking.account_type} />
-            <Row label="Account Number"  value={banking.account_number} mono />
-            <Row label="Branch Code"     value={banking.branch_code} mono />
-            <Row label="Debit Date"      value={banking.debit_date ? `${banking.debit_date}${ordinal(banking.debit_date)} of the month` : undefined} />
+            <Row label="Account holder" value={initialSurname(banking.account_holder) ?? undefined} />
+            <Row label="Debit order"
+              value={[banking.bank_name, banking.account_type,
+                banking.account_number ? `····${String(banking.account_number).slice(-4)}` : null]
+                .filter(Boolean).join(' · ') || undefined} />
+            <Row label="Debit Date"  value={banking.debit_date ? `${banking.debit_date}${ordinal(banking.debit_date)} of the month` : undefined} />
             {banking.verified !== undefined && (
               <div className={`mt-2 inline-flex items-center gap-1 text-[10px] font-bold px-2 py-0.5 rounded-full ${banking.verified ? 'bg-[#ECFDF5] text-[#059669]' : 'bg-amber-50 text-amber-600'}`}>
                 {banking.verified ? '✓ Verified' : '⏳ Pending verification'}
               </div>
             )}
+            <p className="text-[10px] mt-2" style={{ color: 'var(--text-2)' }}>
+              Your full account details are held securely with your adviser, not here. To change them, contact your adviser.
+            </p>
           </>
         ) : null}
       </Section>
@@ -755,6 +786,30 @@ export default function Profile() {
         </div>
       </Section>
 
+      <Section title="Local Area">
+        <p className="text-[11px] leading-snug mb-3" style={{ color: 'var(--text-2)' }}>
+          Used to show you nearby local business discounts and help us grow partnerships in your area — never shared with individual partners.
+        </p>
+        <div className="flex items-center gap-2">
+          <input
+            value={postalCode}
+            onChange={e => setPostalCode(e.target.value)}
+            placeholder="Postal code"
+            maxLength={4}
+            className="flex-1 px-3 py-2 rounded-xl text-sm border border-gray-200 focus:outline-none focus:border-emerald-400"
+            style={{ color: 'var(--deep)' }}
+          />
+          <button
+            disabled={postalCodeSaving || postalCode.trim() === (client?.postal_code ?? '')}
+            onClick={savePostalCode}
+            className="px-4 py-2 rounded-xl text-xs font-semibold text-white disabled:opacity-40 flex-shrink-0"
+            style={{ background: '#059669' }}>
+            {postalCodeSaving ? '…' : 'Save'}
+          </button>
+        </div>
+        {postalCodeSaved && <p className="text-emerald-600 text-[10px] mt-2">Saved.</p>}
+      </Section>
+
       {!fna && (
         <div className="mt-4 bg-blue-50 border border-blue-100 rounded-2xl p-4">
           <div className="text-blue-700 text-xs">
@@ -770,6 +825,20 @@ function ordinal(n: number) {
   const s = ['th', 'st', 'nd', 'rd'];
   const v = n % 100;
   return s[(v - 20) % 10] || s[v] || s[0];
+}
+
+// "Wei Chen" -> "W. Chen" — enough for the client to confirm the debit order
+// is against their own account, without showing the full name.
+function initialSurname(name?: string | null): string | null {
+  if (!name) return null;
+  const parts = name.trim().split(/\s+/).filter(Boolean);
+  if (parts.length < 2) return parts[0] || null;
+  const first = parts[0];
+  const last = parts[parts.length - 1];
+  const initial = /^[A-Za-z]$/.test(first) ? `${first.toUpperCase()}.`
+    : /^[A-Za-z]/.test(first) ? `${first[0].toUpperCase()}.`
+    : first;
+  return `${initial} ${last}`;
 }
 
 function Section({ title, children, comingSoon }: { title: string; children: React.ReactNode; comingSoon?: boolean }) {

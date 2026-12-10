@@ -1,4 +1,5 @@
 import { useEffect, useState } from 'react';
+import { useNavigate } from 'react-router-dom';
 import { supabase } from '../lib/supabase';
 import { useCurrentClient } from '../hooks/useCurrentClient';
 
@@ -10,15 +11,18 @@ type CaseStatus = Record<string, string | boolean | null>;
 // column, since that table is already the source of truth for it (adviser-app's
 // DisclosureTab and Covey's own Disclosures page both read it the same way).
 const STAGES = [
+  { key: 'intake_pack_sent_at',          label: 'Questionnaire Sent',            icon: '📨', desc: 'Your adviser sent you the intake questionnaire and disclosure forms to complete together.' },
   { key: 'profile_created_at',           label: 'Profile Created',               icon: '👤', desc: 'Your basic information has been captured by your adviser.' },
-  { key: 'info_gathering_complete_at',   label: 'Information Gathering',         icon: '📋', desc: 'Your adviser has collected your full personal and financial details.' },
+  { key: 'info_gathering_complete_at',   label: 'Information Gathering',         icon: '📋', desc: 'Your adviser has captured your answers and uploaded them.' },
   { key: 'fna_started_at',               label: 'Financial Needs Analysis',      icon: '📊', desc: 'Your adviser is building your personalised financial needs analysis.' },
   { key: 'fna_complete_at',              label: 'FNA Complete',                  icon: '✅', desc: 'Your financial needs have been fully analysed and documented.' },
+  { key: 'priorities_set_at',            label: 'Priorities Set',                icon: '🎯', desc: 'You told your adviser which needs matter most and which can wait — this shapes the quotes they bring back.' },
   { key: 'disclosures_confirmed_at',     label: 'Disclosures Confirmed',         icon: '✍️', desc: 'You have reviewed and signed your pre-quote disclosures.', source: 'disclosure' as const },
   { key: 'quotes_requested_at',          label: 'Quotes Requested',              icon: '🔍', desc: 'Your adviser has requested quotes from product providers on your behalf.' },
   { key: 'quotes_received_at',           label: 'Quotes Received',               icon: '📬', desc: 'Quotes from providers have been received and are being compared.' },
   { key: 'recommendation_presented_at',  label: 'Recommendation Presented',      icon: '📄', desc: 'Your adviser has presented you with a recommendation and reason for it.' },
   { key: 'solution_selected_at',         label: 'Solution Selected',             icon: '🎯', desc: 'You have selected your preferred solution.' },
+  { key: 'roa_acknowledged_at',          label: 'Engagement Record Signed',      icon: '🖊️', desc: 'You reviewed and signed the platform’s advice engagement record. Your adviser’s formal Record of Advice, on the FSP’s templates, is the binding advice document.' },
   { key: 'documents_submitted_at',       label: 'Documents Submitted',           icon: '📁', desc: 'All required documents have been submitted.' },
   { key: 'medicals_requested_at',        label: 'Medical Assessment Requested',  icon: '🏥', desc: 'A medical assessment has been requested by the insurer.' },
   { key: 'medicals_complete_at',         label: 'Medical Assessment Complete',   icon: '✔️', desc: 'Your medical assessment is complete and has been submitted.' },
@@ -51,6 +55,7 @@ type ReviewState =
 type ProceedSignal = 'proceed_to_quotes' | 'solution_selected' | 'quotes_confirmed';
 
 export default function CaseStatus() {
+  const navigate = useNavigate();
   const { saId, loading: clientLoading } = useCurrentClient();
   const [status, setStatus]   = useState<CaseStatus | null>(null);
   const [disclosureConfirmedAt, setDisclosureConfirmedAt] = useState<string | null>(null);
@@ -112,12 +117,30 @@ export default function CaseStatus() {
   // instead of one big decision at the end. Whichever action is next-due
   // is shown as a single prompt; the adviser can log the same signal on
   // the client's behalf after a call, so this isn't the only path.
-  function pendingAction(): { signal: ProceedSignal; title: string; body: string; cta: string } | null {
+  function pendingAction(): { signal?: ProceedSignal; to?: string; title: string; body: string; cta: string } | null {
     if (!status) return null;
-    if (status.current_stage === 'FNA_COMPLETE' && disclosureConfirmedAt && !status.proceed_to_quotes_at) {
+    // Record of Advice — once the adviser has finalised it, the client signs it.
+    // Independent of the other checkpoints.
+    if (status.roa_generated_at && !status.roa_acknowledged_at) {
+      return {
+        to: '/roa', title: 'Sign your advice engagement record',
+        body: 'Your adviser has finalised the platform’s engagement record. Please read it and sign. Your adviser’s formal Record of Advice remains the binding advice document.',
+        cta: 'Review & sign',
+      };
+    }
+    // Priorities gate — first thing after the FNA is complete. Client ranks
+    // their gap pillars (top 3 / bottom 3) before the quote request appears.
+    if (status.current_stage === 'FNA_COMPLETE' && !status.priorities_set_at && !status.proceed_to_quotes_at) {
+      return {
+        to: '/priorities', title: 'Set your priorities',
+        body: "You've seen your financial gaps. Before your adviser requests quotes, tell them which needs to close first — and which can wait.",
+        cta: 'Choose my priorities',
+      };
+    }
+    if (status.current_stage === 'FNA_COMPLETE' && status.priorities_set_at && disclosureConfirmedAt && !status.proceed_to_quotes_at) {
       return {
         signal: 'proceed_to_quotes', title: 'Ready to get your quotes?',
-        body: 'Your financial needs analysis and disclosures are done. Say the word and your adviser will request quotes from insurers on your behalf.',
+        body: 'Your needs analysis, priorities and disclosures are all done. Say the word and your adviser will request quotes from insurers on your behalf.',
         cta: 'Yes, get my quotes',
       };
     }
@@ -181,11 +204,11 @@ export default function CaseStatus() {
             <div className="text-gray-300 text-xs mt-1.5 leading-relaxed">{action.body}</div>
             {signalError && <div className="text-red-300 text-xs mt-2">{signalError}</div>}
             <button
-              onClick={() => sendSignal(action.signal)}
-              disabled={signalling === action.signal}
+              onClick={() => action.to ? navigate(action.to) : sendSignal(action.signal!)}
+              disabled={!action.to && signalling === action.signal}
               className="mt-3 w-full bg-[#059669] hover:bg-[#047857] disabled:opacity-60 text-white text-sm font-semibold rounded-xl py-2.5 transition-colors"
             >
-              {signalling === action.signal ? 'Confirming…' : action.cta}
+              {!action.to && signalling === action.signal ? 'Confirming…' : action.cta}
             </button>
           </div>
         );

@@ -35,7 +35,7 @@ function MiniRing({ score, color, icon, size = 44 }: { score: number; color: str
   );
 }
 
-const WA = `https://wa.me/${import.meta.env.VITE_WA_NUMBER || '27000000000'}?text=${encodeURIComponent('Hi, I\'d like to discuss my life insurance cover.')}`;
+const WA = `https://wa.me/${import.meta.env.VITE_WA_NUMBER || '27718810266'}?text=${encodeURIComponent('Hi, I\'d like to discuss my life insurance cover.')}`;
 
 const BENEFITS = [
   {
@@ -151,7 +151,7 @@ export default function Life() {
             ef_existing_liquid_savings, ef_system_recommendation, ef_adviser_recommendation,
             est_liquid_assets, est_life_cover_in_estate, est_total_settlement,
             will_exists, will_last_updated,
-            employer_group_ip_monthly, employer_group_disability_monthly,
+            employer_group_ip_monthly, employer_group_disability_monthly, employer_group_funeral,
             fna_funeral_members(existing_cover, recommended_cover),
             sti_vehicles_insured, sti_buildings_insured, sti_contents_insured, sti_portables_insured,
             sti_uninsured_flag, sti_underinsured_flag,

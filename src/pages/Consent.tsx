@@ -2,49 +2,34 @@ import { useEffect, useState } from 'react';
 import { supabase } from '../lib/supabase';
 import { useCurrentClient } from '../hooks/useCurrentClient';
 
-const CONSENT_SCRIPTS: Record<string, { label: string; full_text: string }> = {
-  POPIA_CONSENT: {
-    label: 'POPIA Consent',
-    full_text: 'I, the undersigned, hereby consent to Partridg3 Financial Services collecting, processing, storing, and using my personal information for the purpose of providing financial planning services, in accordance with the Protection of Personal Information Act, 4 of 2013 (POPIA). I understand that my information will be kept confidential and will not be shared with third parties without my further consent, except as required by law.',
-  },
-  ASTUTE: {
-    label: 'Astute Data Submission',
-    full_text: 'I consent to my personal and policy information being submitted to Astute, a regulatory data platform, for the purpose of compliance reporting and policy management as required by the Financial Sector Conduct Authority (FSCA). I understand this submission is required for regulatory purposes and does not constitute a change to my policy or financial adviser.',
-  },
-  NEEDS_ANALYSIS: {
-    label: 'Financial Needs Analysis',
-    full_text: 'I consent to Partridg3 Financial Services conducting a Financial Needs Analysis (FNA) on my behalf. I understand that the FNA is a process used to assess my current financial position, identify gaps in my financial plan, and recommend appropriate financial products. I acknowledge that the FNA does not constitute advice until a formal Record of Advice has been issued.',
-  },
-  RECORD_OF_ADVICE: {
-    label: 'Record of Advice',
-    full_text: 'I acknowledge receipt of a Record of Advice (ROA) from Partridg3 Financial Services, issued in compliance with the Financial Advisory and Intermediary Services Act (FAIS), 37 of 2002. I confirm that I have read and understood the advice contained therein and that I have had the opportunity to ask questions and raise concerns before making a decision.',
-  },
-  DATA_SHARING: {
-    label: 'Product Provider Data Sharing',
-    full_text: 'I consent to Partridg3 Financial Services sharing my personal and financial information with approved product providers (including but not limited to life insurers, investment managers, and health administrators) for the purpose of obtaining quotations, submitting applications, and administering my financial products. I understand that each product provider is bound by their own POPIA obligations.',
-  },
-  MARKETING: {
-    label: 'Marketing Communications',
-    full_text: 'I consent to receiving marketing communications from Partridg3 Financial Services, including newsletters, product updates, financial education content, and event invitations, via email, SMS, and WhatsApp. I understand that I may withdraw this consent at any time by contacting Partridg3 directly, and that withdrawal of marketing consent does not affect the servicing of my existing policies.',
-  },
-};
+// ─── Rebuilt 2026-08-26 ──────────────────────────────────────────────────────
+// Previously assumed consent_requests held bundled POPIA-style permissions
+// (permissions: string[], sa_id_number, message, response_note) — none of
+// those columns exist on the live table. The real schema (client_sa_id,
+// request_type default 'DEBICHECK', insurer, product_type, monthly_premium,
+// expires_at) plus the one seeded example row make clear this table is for
+// DebiCheck debit-order mandate authorization, not a generic consent bundle.
+// Rebuilt around that real shape — see adviser-app/src/pages/AuthRequests.tsx
+// for the matching adviser-side rebuild.
 
-type ConsentRequest = {
+type MandateRequest = {
   id: string;
-  sa_id_number: string;
-  adviser_name?: string;
-  permissions: string[];
+  client_sa_id: string;
+  client_name: string | null;
   status: 'PENDING' | 'ACCEPTED' | 'DECLINED' | 'EXPIRED';
-  message?: string;
-  response_note?: string;
-  responded_at?: string;
+  monthly_premium: number | null;
+  insurer: string | null;
+  product_type: string | null;
+  notes: string | null;
+  expires_at: string | null;
   created_at: string;
+  responded_at: string | null;
 };
 
 type AuditRow = {
   id: string;
   action: string;
-  actor_role: string;
+  performed_by_role: string;
   created_at: string;
 };
 
@@ -55,7 +40,7 @@ const STATUS_META: Record<string, { label: string; color: string; bg: string }> 
   EXPIRED:  { label: 'Expired',         color: '#6B7280', bg: '#6B728018' },
 };
 
-function fmt(iso?: string) {
+function fmt(iso?: string | null) {
   if (!iso) return '—';
   return new Date(iso).toLocaleDateString('en-ZA', {
     day: 'numeric', month: 'long', year: 'numeric',
@@ -63,14 +48,19 @@ function fmt(iso?: string) {
   });
 }
 
+function fmtRand(n: number | null) {
+  if (n == null) return '—';
+  return 'R ' + n.toLocaleString('en-ZA', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
+}
+
 export default function Consent() {
   const { user, saId, loading: clientLoading } = useCurrentClient();
-  const [pending, setPending]   = useState<ConsentRequest[]>([]);
-  const [history, setHistory]   = useState<ConsentRequest[]>([]);
+  const [adviserName, setAdviserName] = useState<string | null>(null);
+  const [pending, setPending]   = useState<MandateRequest[]>([]);
+  const [history, setHistory]   = useState<MandateRequest[]>([]);
   const [auditMap, setAuditMap] = useState<Record<string, AuditRow[]>>({});
   const [expandedId, setExpandedId] = useState<string | null>(null);
   const [activeReqId, setActiveReqId] = useState<string | null>(null);
-  const [note, setNote]         = useState('');
   const [responding, setResponding] = useState<string | null>(null);
   const [loading, setLoading]   = useState(true);
 
@@ -89,13 +79,18 @@ export default function Consent() {
       return;
     }
 
-    const { data } = await supabase
-      .from('consent_requests')
-      .select('*')
-      .eq('sa_id_number', saId)
-      .order('created_at', { ascending: false });
+    const [reqRes, clientRes] = await Promise.all([
+      supabase
+        .from('consent_requests')
+        .select('*')
+        .eq('client_sa_id', saId)
+        .order('created_at', { ascending: false }),
+      supabase.from('clients').select('adviser_name').eq('sa_id_number', saId).maybeSingle(),
+    ]);
 
-    const all = (data as ConsentRequest[]) || [];
+    setAdviserName((clientRes.data as { adviser_name?: string } | null)?.adviser_name ?? null);
+
+    const all = (reqRes.data as MandateRequest[]) || [];
     const pend = all.filter(r => r.status === 'PENDING');
     const hist = all.filter(r => r.status !== 'PENDING');
     setPending(pend);
@@ -107,10 +102,9 @@ export default function Consent() {
         pend.map(r =>
           supabase.from('consent_audit_log').insert({
             consent_request_id: r.id,
-            sa_id_number:       r.sa_id_number,
             action:             'VIEWED',
-            actor_role:         'CLIENT',
-            actor_id:           user.id,
+            performed_by:       user.email || saId || 'Client',
+            performed_by_role:  'client',
             metadata:           {},
           }).then(() => {})   // swallow duplicate errors gracefully
         )
@@ -127,47 +121,43 @@ export default function Consent() {
     }
     const { data } = await supabase
       .from('consent_audit_log')
-      .select('id,action,actor_role,created_at')
+      .select('id,action,performed_by_role,created_at')
       .eq('consent_request_id', requestId)
       .order('created_at', { ascending: true });
     setAuditMap(prev => ({ ...prev, [requestId]: (data as AuditRow[]) || [] }));
     setExpandedId(requestId);
   }
 
-  async function respond(req: ConsentRequest, action: 'ACCEPTED' | 'DECLINED') {
-    if (!saId || saId !== req.sa_id_number) return;
+  async function respond(req: MandateRequest, action: 'ACCEPTED' | 'DECLINED') {
+    if (!saId || saId !== req.client_sa_id) return;
     setResponding(req.id);
 
     await supabase.from('consent_requests').update({
       status:        action,
       responded_at:  new Date().toISOString(),
-      response_note: note.trim() || null,
-      updated_at:    new Date().toISOString(),
-    }).eq('id', req.id).eq('sa_id_number', saId);
+    }).eq('id', req.id).eq('client_sa_id', saId);
 
     if (user) {
       await supabase.from('consent_audit_log').insert({
         consent_request_id: req.id,
-        sa_id_number:       req.sa_id_number,
         action,
-        actor_role:         'CLIENT',
-        actor_id:           user.id,
-        metadata:           { note: note.trim() || null },
+        performed_by:        user.email || saId,
+        performed_by_role:   'client',
+        metadata:            {},
       });
     }
 
     setResponding(null);
     setActiveReqId(null);
-    setNote('');
     load();
   }
 
   return (
     <div className="px-4 pt-6 pb-8 max-w-lg mx-auto">
       <div className="mb-6">
-        <h1 className="text-[#1A2E26] text-xl font-bold">Consent & Authorisation</h1>
+        <h1 className="text-[#1A2E26] text-xl font-bold">Debit Order Authorisation</h1>
         <p className="text-gray-400 text-xs mt-0.5">
-          Requests from your adviser that require your response
+          DebiCheck mandate requests from your adviser that require your response
         </p>
       </div>
 
@@ -196,7 +186,7 @@ export default function Consent() {
                         style={{ background: '#D9770610', borderBottom: '1px solid #D9770620' }}>
                         <div className="w-2 h-2 rounded-full bg-[#D97706] animate-pulse" />
                         <span className="text-[#D97706] text-[10px] font-bold uppercase tracking-wide">
-                          Consent Request — Action Required
+                          Mandate Request — Action Required
                         </span>
                       </div>
 
@@ -205,50 +195,53 @@ export default function Consent() {
                         <div className="flex items-start justify-between gap-2 mb-3">
                           <div>
                             <div className="text-[#1A2E26] font-bold text-sm">
-                              From: {req.adviser_name || 'Your Adviser'}
+                              From: {adviserName || 'Your Adviser'}
                             </div>
                             <div className="text-gray-400 text-[10px] mt-0.5">{fmt(req.created_at)}</div>
                           </div>
                         </div>
 
+                        {/* What's being authorised */}
+                        <div className="rounded-xl border border-gray-100 overflow-hidden mb-3">
+                          <div className="px-3 py-2 bg-[#059669]/5 border-b border-gray-100">
+                            <span className="text-[#1A2E26] text-xs font-bold">Debit order mandate</span>
+                          </div>
+                          <div className="px-3 py-3 bg-white space-y-1.5">
+                            <div className="flex justify-between text-[11px]">
+                              <span className="text-gray-400">Insurer</span>
+                              <span className="text-[#1A2E26] font-semibold">{req.insurer || '—'}</span>
+                            </div>
+                            <div className="flex justify-between text-[11px]">
+                              <span className="text-gray-400">Product</span>
+                              <span className="text-[#1A2E26] font-semibold">{req.product_type || '—'}</span>
+                            </div>
+                            <div className="flex justify-between text-[11px]">
+                              <span className="text-gray-400">Monthly premium</span>
+                              <span className="text-[#1A2E26] font-semibold">{fmtRand(req.monthly_premium)}</span>
+                            </div>
+                            {req.expires_at && (
+                              <div className="flex justify-between text-[11px]">
+                                <span className="text-gray-400">Expires</span>
+                                <span className="text-[#1A2E26] font-semibold">{fmt(req.expires_at)}</span>
+                              </div>
+                            )}
+                          </div>
+                        </div>
+
+                        <p className="text-gray-500 text-[10px] leading-relaxed mb-3">
+                          Accepting authorises {req.insurer || 'the insurer'} to collect {fmtRand(req.monthly_premium)} per month from your bank account via DebiCheck — a bank-authenticated debit order system. Your bank will send you its own confirmation before the first collection.
+                        </p>
+
                         {/* Adviser note */}
-                        {req.message && (
+                        {req.notes && (
                           <div className="bg-gray-50 rounded-xl px-3 py-2 mb-4 text-[10px] text-gray-500 italic border border-gray-100">
-                            "{req.message}"
+                            "{req.notes}"
                           </div>
                         )}
-
-                        {/* Consent items */}
-                        <div className="space-y-3 mb-4">
-                          {req.permissions.map(key => {
-                            const script = CONSENT_SCRIPTS[key];
-                            if (!script) return null;
-                            return (
-                              <div key={key} className="rounded-xl border border-gray-100 overflow-hidden">
-                                <div className="px-3 py-2 bg-[#059669]/5 border-b border-gray-100">
-                                  <div className="flex items-center gap-1.5">
-                                    <div className="w-1.5 h-1.5 rounded-full bg-[#059669]" />
-                                    <span className="text-[#1A2E26] text-xs font-bold">{script.label}</span>
-                                  </div>
-                                </div>
-                                <div className="px-3 py-3 bg-white">
-                                  <p className="text-gray-500 text-[10px] leading-relaxed">{script.full_text}</p>
-                                </div>
-                              </div>
-                            );
-                          })}
-                        </div>
 
                         {/* Response section */}
                         {isActive ? (
                           <div className="space-y-3">
-                            <textarea
-                              rows={2}
-                              placeholder="Optional note (e.g. I accept subject to review of my documents)"
-                              value={note}
-                              onChange={e => setNote(e.target.value)}
-                              className="w-full rounded-xl border border-gray-200 px-3 py-2 text-[11px] text-[#1A2E26] placeholder-gray-300 outline-none focus:border-[#059669] resize-none"
-                            />
                             <div className="grid grid-cols-2 gap-2">
                               <button
                                 onClick={() => respond(req, 'DECLINED')}
@@ -262,11 +255,11 @@ export default function Consent() {
                                 disabled={responding === req.id}
                                 className="py-3 rounded-xl text-sm font-bold bg-[#059669] text-white hover:bg-[#047857] transition-colors disabled:opacity-40"
                               >
-                                {responding === req.id ? 'Saving…' : 'Accept All'}
+                                {responding === req.id ? 'Saving…' : 'Authorise'}
                               </button>
                             </div>
                             <button
-                              onClick={() => { setActiveReqId(null); setNote(''); }}
+                              onClick={() => setActiveReqId(null)}
                               className="w-full text-center text-gray-400 text-xs py-1"
                             >
                               Cancel
@@ -297,7 +290,7 @@ export default function Consent() {
                               <div className="w-1.5 h-1.5 rounded-full mt-1.5 flex-shrink-0 bg-gray-300" />
                               <div>
                                 <span className="text-[#1A2E26] text-[10px] font-semibold">{a.action}</span>
-                                <span className="text-gray-400 text-[9px] ml-2">by {a.actor_role}</span>
+                                <span className="text-gray-400 text-[9px] ml-2">by {a.performed_by_role}</span>
                                 <div className="text-gray-400 text-[9px]">{fmt(a.created_at)}</div>
                               </div>
                             </div>
@@ -314,9 +307,9 @@ export default function Consent() {
           {/* ── No pending ── */}
           {pending.length === 0 && history.length === 0 && (
             <div className="text-center py-16">
-              <div className="text-5xl mb-4">🔐</div>
-              <div className="text-[#1A2E26] font-semibold text-sm mb-1">No consent requests</div>
-              <div className="text-gray-400 text-xs">Your adviser will send requests here when your consent is needed.</div>
+              <div className="text-5xl mb-4">🏦</div>
+              <div className="text-[#1A2E26] font-semibold text-sm mb-1">No mandate requests</div>
+              <div className="text-gray-400 text-xs">Your adviser will send requests here when a debit order mandate needs your authorisation.</div>
             </div>
           )}
 
@@ -333,7 +326,7 @@ export default function Consent() {
                         <div className="flex items-start justify-between gap-2 mb-2">
                           <div>
                             <div className="text-[#1A2E26] font-semibold text-sm">
-                              {req.adviser_name || 'Your Adviser'}
+                              {adviserName || 'Your Adviser'}
                             </div>
                             <div className="text-gray-400 text-[10px]">{fmt(req.created_at)}</div>
                           </div>
@@ -343,15 +336,10 @@ export default function Consent() {
                           </span>
                         </div>
                         <div className="flex flex-wrap gap-1 mb-2">
-                          {req.permissions.map(p => (
-                            <span key={p} className="text-[8px] font-medium px-2 py-0.5 rounded-full bg-gray-100 text-gray-500">
-                              {CONSENT_SCRIPTS[p]?.label || p}
-                            </span>
-                          ))}
+                          {req.insurer && <span className="text-[8px] font-medium px-2 py-0.5 rounded-full bg-gray-100 text-gray-500">{req.insurer}</span>}
+                          {req.product_type && <span className="text-[8px] font-medium px-2 py-0.5 rounded-full bg-gray-100 text-gray-500">{req.product_type}</span>}
+                          <span className="text-[8px] font-medium px-2 py-0.5 rounded-full bg-gray-100 text-gray-500">{fmtRand(req.monthly_premium)}/mo</span>
                         </div>
-                        {req.response_note && (
-                          <div className="text-[10px] text-gray-500 italic">Your note: "{req.response_note}"</div>
-                        )}
                         {req.responded_at && (
                           <div className="text-gray-300 text-[9px] mt-1">Responded {fmt(req.responded_at)}</div>
                         )}
@@ -370,7 +358,7 @@ export default function Consent() {
                               <div className="w-1.5 h-1.5 rounded-full mt-1.5 flex-shrink-0 bg-gray-300" />
                               <div>
                                 <span className="text-[#1A2E26] text-[10px] font-semibold">{a.action}</span>
-                                <span className="text-gray-400 text-[9px] ml-2">by {a.actor_role}</span>
+                                <span className="text-gray-400 text-[9px] ml-2">by {a.performed_by_role}</span>
                                 <div className="text-gray-400 text-[9px]">{fmt(a.created_at)}</div>
                               </div>
                             </div>

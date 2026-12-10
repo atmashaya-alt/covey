@@ -817,7 +817,7 @@ export default function Investment() {
 
           {/* WhatsApp CTA */}
           <a
-            href="https://wa.me/27000000000?text=Hi%20Partridg3%2C%20I%27d%20like%20to%20discuss%20my%20investment%20plan."
+            href="https://wa.me/27718810266?text=Hi%20Partridg3%2C%20I%27d%20like%20to%20discuss%20my%20investment%20plan."
             target="_blank"
             rel="noreferrer"
             className="flex items-center justify-center gap-2 w-full py-4 rounded-2xl font-bold text-white text-sm"

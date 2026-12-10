@@ -3,7 +3,7 @@ import { supabase } from '../lib/supabase';
 import { useEffect, useState } from 'react';
 import P3Logo from './P3Logo';
 
-const WA_HREF = `https://wa.me/${import.meta.env.VITE_WA_NUMBER||'27000000000'}?text=${encodeURIComponent('Hi, I need assistance with my policy.')}`;
+const WA_HREF = `https://wa.me/${import.meta.env.VITE_WA_NUMBER||'27718810266'}?text=${encodeURIComponent('Hi, I need assistance with my policy.')}`;
 
 // ── SVG icons ──────────────────────────────────────────────────────────
 function HomeIcon({ active }: { active: boolean }) {

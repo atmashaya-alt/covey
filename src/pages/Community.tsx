@@ -4,7 +4,7 @@ import { supabase } from '../lib/supabase';
 import { useCurrentClient } from '../hooks/useCurrentClient';
 import StokvelHub from './StokvelHub';
 
-const CENTRAL_WA = import.meta.env.VITE_WA_NUMBER || '27000000000';
+const CENTRAL_WA = import.meta.env.VITE_WA_NUMBER || '27718810266';
 
 async function deriveRefCode(saId: string): Promise<string> {
   const data = new TextEncoder().encode(saId + 'p3referral');
@@ -127,7 +127,7 @@ export default function Community() {
             Know someone who deserves better financial planning? Invite them to join.
           </p>
           <a
-            href={`https://wa.me/?text=${encodeURIComponent('I found a financial planning service that actually looks out for you.\n\nCheck out Partridg3 Wealth — community-first, adviser-led.\n\nWhatsApp them: +27000000000 🌱')}`}
+            href={`https://wa.me/?text=${encodeURIComponent('I found a financial planning service that actually looks out for you.\n\nCheck out Partridg3 Wealth — community-first, adviser-led.\n\nWhatsApp them: +27718810266 🌱')}`}
             target="_blank" rel="noopener noreferrer"
             className="inline-flex items-center gap-2 text-[10px] font-bold px-4 py-2 rounded-full no-underline text-white"
             style={{ background: '#25D366', boxShadow: '0 2px 8px rgba(37,211,102,0.35)' }}>
